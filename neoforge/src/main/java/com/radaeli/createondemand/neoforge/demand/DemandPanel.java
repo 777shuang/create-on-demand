@@ -52,7 +52,7 @@ public final class DemandPanel {
     private record ContentRow(Component label, ItemStack item) {
         ContentRow(Component label) { this(label, ItemStack.EMPTY); }
     }
-    private record CatalogEntry(CompoundTag recipe, ItemStack output, ItemKey key) {}
+    private record CatalogEntry(CompoundTag recipe, ItemStack output) {}
     private static final class ItemKey {
         private final ItemStack stack;
         private final int hash;
@@ -97,13 +97,15 @@ public final class DemandPanel {
 
             ItemStack cachedOutput = output.copyWithCount(1);
             ItemKey key = new ItemKey(cachedOutput);
-            catalog.add(new CatalogEntry(recipe, cachedOutput, key));
+            catalog.add(new CatalogEntry(recipe, cachedOutput));
             producersByOutput.computeIfAbsent(key, ignored -> new ArrayList<>()).add(recipe);
             craftableOutputs.add(key);
         }
-        for (List<CompoundTag> entries : producersByOutput.values()) {
+        for (Map.Entry<ItemKey, List<CompoundTag>> entry : producersByOutput.entrySet()) {
+            List<CompoundTag> entries = entry.getValue();
             entries.sort(Comparator.comparing(
-                    (CompoundTag entry) -> entry.getString("Location") + entry.getUUID("Id")));
+                    (CompoundTag recipe) -> recipe.getString("Location") + recipe.getUUID("Id")));
+            entry.setValue(List.copyOf(entries));
         }
         highlights.clear();
         for (Tag value : tag.getList("Highlights", Tag.TAG_COMPOUND)) highlights.add(stack(((CompoundTag) value).getString("Item")));
