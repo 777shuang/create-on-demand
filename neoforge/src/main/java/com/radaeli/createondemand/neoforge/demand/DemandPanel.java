@@ -29,7 +29,9 @@ public final class DemandPanel {
     private final java.util.function.Supplier<String> address;
     private final List<AbstractWidget> widgets = new ArrayList<>();
     private CompoundTag snapshot = new CompoundTag(), preview = new CompoundTag();
-    private final List<CompoundTag> catalog = new ArrayList<>();
+    private final List<CatalogEntry> catalog = new ArrayList<>();
+    private final Map<ItemKey, List<CompoundTag>> producersByOutput = new HashMap<>();
+    private final Set<ItemKey> craftableOutputs = new HashSet<>();
     private List<CompoundTag> producers = List.of();
     private static final AllGuiTextures FRAME = AllGuiTextures.SCHEDULE;
     private static final int INSET = 26, TEXT_COLOR = 0xF2F2F2, TITLE_COLOR = 0x30303A;
@@ -50,6 +52,27 @@ public final class DemandPanel {
     private record ContentRow(Component label, ItemStack item) {
         ContentRow(Component label) { this(label, ItemStack.EMPTY); }
     }
+    private record CatalogEntry(CompoundTag recipe, ItemStack output, ItemKey key) {}
+    private static final class ItemKey {
+        private final ItemStack stack;
+        private final int hash;
+
+        private ItemKey(ItemStack stack) {
+            this.stack = stack.copyWithCount(1);
+            this.hash = ItemStack.hashItemAndComponents(this.stack);
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return other instanceof ItemKey key
+                    && ItemStack.isSameItemSameComponents(stack, key.stack);
+        }
+
+        @Override
+        public int hashCode() {
+            return hash;
+        }
+    }
     public DemandPanel(Screen host, StockTickerBlockEntity ticker, Runnable refresh, java.util.function.Supplier<String> address) {
         this.host = host; this.ticker = ticker; this.refresh = refresh; this.address = address;
         send("open", new CompoundTag());
@@ -63,8 +86,25 @@ public final class DemandPanel {
     }
     public void receive(CompoundTag tag) {
         if (tag.getLong("Pos") != ticker.getBlockPos().asLong()) return;
-        snapshot = tag; catalog.clear();
-        for (Tag v : tag.getList("Catalog", Tag.TAG_COMPOUND)) catalog.add((CompoundTag) v);
+        snapshot = tag;
+        catalog.clear();
+        producersByOutput.clear();
+        craftableOutputs.clear();
+        for (Tag value : tag.getList("Catalog", Tag.TAG_COMPOUND)) {
+            CompoundTag recipe = (CompoundTag) value;
+            ItemStack output = stack(recipe.getCompound("Output").getString("Item"));
+            if (output.isEmpty()) continue;
+
+            ItemStack cachedOutput = output.copyWithCount(1);
+            ItemKey key = new ItemKey(cachedOutput);
+            catalog.add(new CatalogEntry(recipe, cachedOutput, key));
+            producersByOutput.computeIfAbsent(key, ignored -> new ArrayList<>()).add(recipe);
+            craftableOutputs.add(key);
+        }
+        for (List<CompoundTag> entries : producersByOutput.values()) {
+            entries.sort(Comparator.comparing(
+                    (CompoundTag entry) -> entry.getString("Location") + entry.getUUID("Id")));
+        }
         highlights.clear();
         for (Tag value : tag.getList("Highlights", Tag.TAG_COMPOUND)) highlights.add(stack(((CompoundTag) value).getString("Item")));
         Set<UUID> activeOrders = new HashSet<>();
@@ -84,19 +124,22 @@ public final class DemandPanel {
         catch (Exception ignored) { return ItemStack.EMPTY; }
     }
     public List<CompoundTag> producers(ItemStack item) {
-        return catalog.stream().filter(t -> ItemStack.isSameItemSameComponents(stack(t.getCompound("Output").getString("Item")), item))
-                .sorted(Comparator.comparing(t -> t.getString("Location") + t.getUUID("Id"))).toList();
+        if (item.isEmpty()) return List.of();
+        return producersByOutput.getOrDefault(new ItemKey(item), List.of());
     }
-    public boolean highlighted(ItemStack item) { return highlights.stream().anyMatch(stack -> ItemStack.isSameItemSameComponents(stack, item)); }
-    public boolean craftable(ItemStack item) { return !producers(item).isEmpty(); }
+    public boolean highlighted(ItemStack item) { return highlights.stream().anyMatch(stack -> isSameItemSameComponents(stack, item)); }
+    public boolean craftable(ItemStack item) {
+        return !item.isEmpty() && craftableOutputs.contains(new ItemKey(item));
+    }
     public List<BigItemStack> combine(List<List<BigItemStack>> source, String query) {
         List<BigItemStack> result = new ArrayList<>();
         if (view != 2) for (List<BigItemStack> group : source) for (BigItemStack entry : group)
             if (result.stream().noneMatch(e -> ItemStack.isSameItemSameComponents(e.stack, entry.stack))) result.add(entry);
-        if (view != 1) for (CompoundTag recipe : catalog) {
-            ItemStack item = stack(recipe.getCompound("Output").getString("Item"));
-            if (item.isEmpty() || !matches(item, query)) continue;
-            if (result.stream().noneMatch(e -> ItemStack.isSameItemSameComponents(e.stack, item))) result.add(new BigItemStack(item, 0));
+        if (view != 1) for (CatalogEntry recipe : catalog) {
+            ItemStack item = recipe.output();
+            if (!matches(item, query)) continue;
+            if (result.stream().noneMatch(e -> isSameItemSameComponents(e.stack, item)))
+                result.add(new BigItemStack(item.copy(), 0));
         }
         if (view == 2) {
             for (BigItemStack entry : result) entry.count = ticker.getLastClientsideStockSnapshotAsSummary() == null ? 0
