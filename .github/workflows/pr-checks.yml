@@ -1,14 +1,17 @@
-name: PR checks
+name: Build checks
 
 on:
   pull_request:
     branches: [main]
+  push:
+    branches:
+      - '**'
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-checks-${{ github.event.pull_request.number }}
+  group: build-checks-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,3 +33,13 @@ jobs:
           set -euo pipefail
           chmod +x ./gradlew
           ./gradlew buildAll verifyAll --no-daemon --no-parallel --console=plain
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: create-on-demand-build-${{ github.ref_name }}-${{ github.run_number }}
+          path: |
+            **/build/libs/*.jar
+            !**/build/libs/*-sources.jar
+            !**/build/libs/*-javadoc.jar
+          if-no-files-found: error
+          retention-days: 14
