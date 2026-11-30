@@ -36,7 +36,6 @@ jobs:
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: create-on-demand-build-${{ github.ref_name }}-${{ github.run_number }}
           path: |
             **/build/libs/*.jar
             !**/build/libs/*-sources.jar
