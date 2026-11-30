@@ -131,7 +131,7 @@ public final class DemandPanel {
         if (item.isEmpty()) return List.of();
         return producersByOutput.getOrDefault(new ItemKey(item), List.of());
     }
-    public boolean highlighted(ItemStack item) { return highlights.stream().anyMatch(stack -> isSameItemSameTags(stack, item)); }
+    public boolean highlighted(ItemStack item) { return highlights.stream().anyMatch(stack -> ItemStack.isSameItemSameTags(stack, item)); }
     public boolean craftable(ItemStack item) {
         return !item.isEmpty() && craftableOutputs.contains(new ItemKey(item));
     }
@@ -142,7 +142,7 @@ public final class DemandPanel {
         if (view != 1) for (CatalogEntry recipe : catalog) {
             ItemStack item = recipe.output();
             if (!matches(item, query)) continue;
-            if (result.stream().noneMatch(e -> isSameItemSameTags(e.stack, item)))
+            if (result.stream().noneMatch(e -> ItemStack.isSameItemSameTags(e.stack, item)))
                 result.add(new BigItemStack(item.copy(), 0));
         }
         if (view == 2) {
