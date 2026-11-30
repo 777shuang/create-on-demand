@@ -33,12 +33,23 @@ jobs:
           set -euo pipefail
           chmod +x ./gradlew
           ./gradlew buildAll verifyAll --no-daemon --no-parallel --console=plain
-      - name: Upload build artifacts
+      - name: Upload Forge JAR
         uses: actions/upload-artifact@v7
         with:
+          name: create-on-demand-forge
           path: |
-            **/build/libs/*.jar
-            !**/build/libs/*-sources.jar
-            !**/build/libs/*-javadoc.jar
+            forge1201/build/libs/*.jar
+            !forge1201/build/libs/*-sources.jar
+            !forge1201/build/libs/*-javadoc.jar
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload NeoForge JAR
+        uses: actions/upload-artifact@v7
+        with:
+          name: create-on-demand-neoforge
+          path: |
+            neoforge/build/libs/*.jar
+            !neoforge/build/libs/*-sources.jar
+            !neoforge/build/libs/*-javadoc.jar
           if-no-files-found: error
           retention-days: 14
